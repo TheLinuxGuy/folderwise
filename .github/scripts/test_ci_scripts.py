@@ -558,10 +558,15 @@ class WorkflowPolicyTests(unittest.TestCase):
         for command in ("/review", "/describe", "/ask"):
             self.assertIn(f"github.event.comment.body == '{command}'", condition)
             self.assertIn(f"startsWith(github.event.comment.body, '{command} ')", condition)
-        self.assertEqual(len(job["steps"]), 1)
-        step = job["steps"][0]
-        self.assertTrue(step["uses"].startswith("docker://pragent/pr-agent@sha256:"))
-        self.assertNotIn("run", step)  # no checkout, installation, or execution of PR code
+        review_steps = [step for step in job["steps"]
+                        if step.get("uses", "").startswith("docker://pragent/pr-agent@sha256:")]
+        self.assertEqual(len(review_steps), 1, "Exactly one PR-Agent review step expected")
+        step = review_steps[0]
+        # Additional pinned actions are allowed, but this privileged job must not run
+        # shell steps or actions from a checked-out PR working tree.
+        for candidate in job["steps"]:
+            self.assertNotIn("run", candidate)
+            self.assertFalse(candidate.get("uses", "").startswith(("actions/checkout@", "./")))
         env = step["env"]
         self.assertEqual(env["CONFIG.USE_REPO_SETTINGS_FILE"], "false")
         self.assertEqual(env["CONFIG.USE_GLOBAL_SETTINGS_FILE"], "false")
@@ -573,8 +578,16 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_IMPROVE"], "false")
         self.assertEqual(json.loads(env["GITHUB_ACTION_CONFIG.PR_ACTIONS"]),
                          workflow["on"]["pull_request"]["types"])
-        for key in ("OPENAI_KEY", "ANTHROPIC_KEY", "GEMINI_KEY", "OPENROUTER_KEY"):
-            self.assertIn("secrets." + key, " ".join(env.values()))
+        # Native paths verified in PR-Agent v0.51.0's PROVIDER_SETTING_PATHS:
+        # https://github.com/The-PR-Agent/pr-agent/blob/v0.51.0/pr_agent/algo/ai_handlers/litellm_ai_handler.py
+        # OPENAI_KEY is the compatibility alias read by github_action_runner.py.
+        credentials = {
+            "OPENAI_KEY": "${{ secrets.OPENAI_KEY }}",
+            "ANTHROPIC.KEY": "${{ secrets.ANTHROPIC_KEY }}",
+            "GOOGLE_AI_STUDIO.GEMINI_API_KEY": "${{ secrets.GEMINI_KEY }}",
+            "OPENROUTER.KEY": "${{ secrets.OPENROUTER_KEY }}",
+        }
+        self.assertEqual({key: env[key] for key in credentials}, credentials)
 
     def test_codecov_policy(self):
         cfg = yaml.safe_load((REPO / "codecov.yml").read_text())
