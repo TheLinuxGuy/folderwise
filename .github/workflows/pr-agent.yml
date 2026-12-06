@@ -47,7 +47,7 @@ jobs:
           ANTHROPIC.KEY: ${{ secrets.ANTHROPIC_KEY }}
           OPENROUTER.KEY: ${{ secrets.OPENROUTER_KEY }}
           GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_KEY }}
-          CONFIG.MODEL: ${{ vars.PR_AGENT_MODEL || 'gemini/gemini-3.8-flash' }}
+          CONFIG.MODEL: ${{ vars.PR_AGENT_MODEL || 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free' }}
           CONFIG.FALLBACK_MODELS: '[]'
           CONFIG.USE_REPO_SETTINGS_FILE: 'false'
           CONFIG.USE_GLOBAL_SETTINGS_FILE: 'false'

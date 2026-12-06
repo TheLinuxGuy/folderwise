@@ -566,6 +566,8 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(env["CONFIG.USE_REPO_SETTINGS_FILE"], "false")
         self.assertEqual(env["CONFIG.USE_GLOBAL_SETTINGS_FILE"], "false")
         self.assertEqual(env["CONFIG.FALLBACK_MODELS"], "[]")
+        self.assertEqual(env["CONFIG.MODEL"],
+                         "${{ vars.PR_AGENT_MODEL || 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free' }}")
         self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_REVIEW"], "true")
         self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_DESCRIBE"], "false")
         self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_IMPROVE"], "false")
