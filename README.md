@@ -178,3 +178,5 @@ Obsidian demo with fictional notes. Cross-project links shown are demo-only; Fol
 ## 🤝 Contributing
 
 Contributions are welcome; open an issue to discuss larger changes, and keep examples fictional. Run `uv run _tools/selftest.py` before and after your change. A changed command, setting or behavior needs a self-test and a documentation update, and CI requires 85% production line coverage and 90% coverage of changed lines. See [CONTRIBUTING.md](CONTRIBUTING.md); maintainers: [release and CI guide](docs/maintainers.md).
+
+Optional AI reviews for framework pull requests: [PR-Agent setup](docs/maintainers.md#pr-agent-reviews).

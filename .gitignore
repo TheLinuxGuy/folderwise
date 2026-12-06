@@ -34,6 +34,7 @@
 !/.github/workflows/
 /.github/workflows/*
 !/.github/workflows/ci.yml
+!/.github/workflows/pr-agent.yml
 !/.github/workflows/release.yml
 
 # Transient and local files, even inside allowed framework directories.

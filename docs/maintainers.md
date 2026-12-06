@@ -11,6 +11,36 @@ Do these once. Each is something the repository files cannot do for themselves.
 3. **Release immutability** (Settings > Releases > enable release immutability). This applies only to releases published afterwards. It can also be set with `gh api repos/TheLinuxGuy/folderwise/immutable-releases --method PUT` (read it back with the same path and no method; `enabled` must be `true`). Enable it before the first release is published.
 4. **Merge protection** (below), applied only after the first successful CI run on `main` so the check names exist.
 
+## PR-Agent reviews
+
+[PR-Agent](https://github.com/The-PR-Agent/pr-agent) runs in `.github/workflows/pr-agent.yml` using the Docker image for release `0.51.0`, pinned by digest. It is optional and is not a required merge check. The workflow stays inactive until the repository Actions variable `PR_AGENT_ENABLED` is `true`.
+
+To activate it, add a provider key under Settings > Secrets and variables > Actions > Secrets, set the Actions variable `PR_AGENT_MODEL` to a model available to that key, and then set `PR_AGENT_ENABLED=true`. For example:
+
+| Provider | Actions secret | Example `PR_AGENT_MODEL` |
+| --- | --- | --- |
+| OpenAI | `OPENAI_KEY` | `gpt-6.1-sol` |
+| Anthropic | `ANTHROPIC_KEY` | `anthropic/claude-sonnet-4-6` |
+| Google Gemini | `GEMINI_KEY` | `gemini/gemini-3.8-flash` (the workflow default) |
+
+Choose a model supported by your provider account and the pinned PR-Agent release. Add only the key for your chosen provider; automatic fallback models are disabled. Google currently offers a [free API tier](https://ai.google.dev/gemini-api/docs/pricing) for Gemini 3.8 Flash; keep the API project on the free tier to avoid paid usage. Quotas depend on the account and appear in AI Studio. Free-tier content may be used to improve Google products. Other models and paid tiers are billed to the provider account, separately from any chat subscription. Keys belong only in Actions secrets. The PR diff and relevant repository context are sent to the chosen model provider.
+
+With authenticated `gh`, these commands prompt for the secret without placing it in shell history (Gemini example):
+
+```bash
+gh secret set GEMINI_KEY --repo TheLinuxGuy/folderwise
+gh variable set PR_AGENT_MODEL --body gemini/gemini-3.8-flash --repo TheLinuxGuy/folderwise
+gh variable set PR_AGENT_ENABLED --body true --repo TheLinuxGuy/folderwise
+```
+
+Non-draft PRs from branches in this repository receive an automatic `/review` when opened, reopened, marked ready, or updated. Descriptions are preserved; `/describe` runs only when requested. Bots and automatic fork reviews are skipped. Once the workflow is on the default branch, an owner, member or collaborator can comment `/review`, `/describe`, or `/ask <question>` on a PR, including a fork PR. Other comments and commands are ignored.
+
+The workflow never checks out or executes PR code, uses only `contents: read`, `issues: write` and `pull-requests: write`, and disables repository/global PR-Agent settings so a PR cannot supply its own `.pr_agent.toml`. It reads `AGENTS.md` from the default branch for review context. Reviews provide advice and do not approve or merge PRs. Set `PR_AGENT_ENABLED=false` to stop future runs; cancel any active run separately in Actions.
+
+After merging the setup, enable it and open a non-draft PR from a repository branch. Check Actions > PR Agent for a successful run and the PR for review output. Then comment `/ask What does this PR change?` to verify command handling. Missing credentials or an unavailable model fail the run; inspect Actions logs and update the secret/model. The AI review is independent of `CI gate` and `codecov/patch`.
+
+When upgrading, resolve the new release image digest, verify its GitHub artifact attestation with `gh attestation verify oci://index.docker.io/pragent/pr-agent@sha256:DIGEST --repo The-PR-Agent/pr-agent`, and update the digest and release comment together. A commit pin on the wrapper action alone would still use a rolling Docker image. Digest upgrades need manual review; the GitHub Actions Dependabot configuration does not update this Docker digest.
+
 ## Required checks and the ruleset
 
 The default-branch ruleset requires pull requests (with **zero** required approvals, because this is a solo-maintained repository), the status checks `CI gate` (GitHub Actions) and `codecov/patch` (Codecov), blocks force pushes and deletion, uses branches that are up to date with `main`, and has **no bypass actors**.

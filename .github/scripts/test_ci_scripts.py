@@ -488,13 +488,15 @@ class WorkflowPolicyTests(unittest.TestCase):
                [j["uses"] for j in wf["jobs"].values() if "uses" in j]
 
     def test_every_external_action_is_pinned_to_a_commit_sha(self):
-        for name in ("ci.yml", "release.yml"):
+        for name in ("ci.yml", "release.yml", "pr-agent.yml"):
             for use in self.uses(self.wf(name)):
                 if not use.startswith("./"):
-                    self.assertRegex(use, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", f"{name}: {use}")
+                    pattern = (r"^docker://[\w./-]+@sha256:[0-9a-f]{64}$" if use.startswith("docker://")
+                               else r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+                    self.assertRegex(use, pattern, f"{name}: {use}")
 
     def test_every_job_has_a_timeout_and_every_checkout_drops_credentials(self):
-        for name in ("ci.yml", "release.yml"):
+        for name in ("ci.yml", "release.yml", "pr-agent.yml"):
             for job_id, job in self.wf(name)["jobs"].items():
                 if "uses" not in job:
                     self.assertIn("timeout-minutes", job, f"{name}:{job_id}")
@@ -537,6 +539,40 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("--draft", text)
         self.assertNotIn("gh release edit", text)
         self.assertNotRegex(text, r"--draft=false|--latest|gh release upload")
+
+    def test_pr_agent_is_opt_in_and_bounds_privileged_triggers(self):
+        workflow = self.wf("pr-agent.yml")
+        self.assertEqual(set(workflow["on"]), {"pull_request", "issue_comment"})
+        self.assertEqual(workflow["on"]["pull_request"]["types"],
+                         ["opened", "reopened", "ready_for_review", "synchronize"])
+        self.assertEqual(workflow["on"]["issue_comment"]["types"], ["created"])
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        job = workflow["jobs"]["review"]
+        self.assertEqual(job["permissions"], {"contents": "read", "issues": "write", "pull-requests": "write"})
+        condition = job["if"]
+        for guard in ("vars.PR_AGENT_ENABLED == 'true'", "github.event.sender.type != 'Bot'",
+                      "github.event.pull_request.head.repo.full_name == github.repository",
+                      "github.event.pull_request.draft == false", "github.event.issue.pull_request",
+                      """contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)"""):
+            self.assertIn(guard, condition)
+        for command in ("/review", "/describe", "/ask"):
+            self.assertIn(f"github.event.comment.body == '{command}'", condition)
+            self.assertIn(f"startsWith(github.event.comment.body, '{command} ')", condition)
+        self.assertEqual(len(job["steps"]), 1)
+        step = job["steps"][0]
+        self.assertTrue(step["uses"].startswith("docker://pragent/pr-agent@sha256:"))
+        self.assertNotIn("run", step)  # no checkout, installation, or execution of PR code
+        env = step["env"]
+        self.assertEqual(env["CONFIG.USE_REPO_SETTINGS_FILE"], "false")
+        self.assertEqual(env["CONFIG.USE_GLOBAL_SETTINGS_FILE"], "false")
+        self.assertEqual(env["CONFIG.FALLBACK_MODELS"], "[]")
+        self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_REVIEW"], "true")
+        self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_DESCRIBE"], "false")
+        self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_IMPROVE"], "false")
+        self.assertEqual(json.loads(env["GITHUB_ACTION_CONFIG.PR_ACTIONS"]),
+                         workflow["on"]["pull_request"]["types"])
+        for key in ("OPENAI_KEY", "ANTHROPIC_KEY", "GEMINI_KEY"):
+            self.assertIn("secrets." + key, " ".join(env.values()))
 
     def test_codecov_policy(self):
         cfg = yaml.safe_load((REPO / "codecov.yml").read_text())

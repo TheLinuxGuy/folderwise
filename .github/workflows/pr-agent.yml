@@ -1,0 +1,63 @@
+name: PR Agent
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+  # Trusted collaborators only; no checkout, scripts, or execution of PR content.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-agent-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: AI review
+    if: >-
+      vars.PR_AGENT_ENABLED == 'true' &&
+      github.event.sender.type != 'Bot' &&
+      (
+        (github.event_name == 'pull_request' &&
+         github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.draft == false) ||
+        (github.event_name == 'issue_comment' &&
+         github.event.issue.pull_request &&
+         contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association) &&
+         (github.event.comment.body == '/review' || startsWith(github.event.comment.body, '/review ') ||
+          github.event.comment.body == '/describe' || startsWith(github.event.comment.body, '/describe ') ||
+          github.event.comment.body == '/ask' || startsWith(github.event.comment.body, '/ask ')))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # No checkout: PR-Agent reads the diff through GitHub's API and never runs PR code.
+      - name: Review pull request
+        uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENAI_KEY: ${{ secrets.OPENAI_KEY }}
+          ANTHROPIC.KEY: ${{ secrets.ANTHROPIC_KEY }}
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_KEY }}
+          CONFIG.MODEL: ${{ vars.PR_AGENT_MODEL || 'gemini/gemini-3.8-flash' }}
+          CONFIG.FALLBACK_MODELS: '[]'
+          CONFIG.USE_REPO_SETTINGS_FILE: 'false'
+          CONFIG.USE_GLOBAL_SETTINGS_FILE: 'false'
+          GITHUB_ACTION_CONFIG.PR_ACTIONS: '["opened", "reopened", "ready_for_review", "synchronize"]'
+          GITHUB_ACTION_CONFIG.AUTO_REVIEW: 'true'
+          GITHUB_ACTION_CONFIG.AUTO_DESCRIBE: 'false'
+          GITHUB_ACTION_CONFIG.AUTO_IMPROVE: 'false'
+          PR_REVIEWER.EXTRA_INSTRUCTIONS: >-
+            Follow the default branch AGENTS.md. Focus on actionable correctness,
+            data loss, privacy, and maintainability issues. Check that knowledge
+            projects and credentials stay outside the framework index, that
+            iCloud imports preserve edits, and that changed tool behavior has
+            realistic self-tests and public documentation. Do not repeat findings
+            already covered by CI or suggest lowering coverage thresholds.
