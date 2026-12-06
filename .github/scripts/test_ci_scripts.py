@@ -488,13 +488,15 @@ class WorkflowPolicyTests(unittest.TestCase):
                [j["uses"] for j in wf["jobs"].values() if "uses" in j]
 
     def test_every_external_action_is_pinned_to_a_commit_sha(self):
-        for name in ("ci.yml", "release.yml"):
+        for name in ("ci.yml", "release.yml", "pr-agent.yml"):
             for use in self.uses(self.wf(name)):
                 if not use.startswith("./"):
-                    self.assertRegex(use, r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$", f"{name}: {use}")
+                    pattern = (r"^docker://[\w./-]+@sha256:[0-9a-f]{64}$" if use.startswith("docker://")
+                               else r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
+                    self.assertRegex(use, pattern, f"{name}: {use}")
 
     def test_every_job_has_a_timeout_and_every_checkout_drops_credentials(self):
-        for name in ("ci.yml", "release.yml"):
+        for name in ("ci.yml", "release.yml", "pr-agent.yml"):
             for job_id, job in self.wf(name)["jobs"].items():
                 if "uses" not in job:
                     self.assertIn("timeout-minutes", job, f"{name}:{job_id}")
@@ -537,6 +539,55 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("--draft", text)
         self.assertNotIn("gh release edit", text)
         self.assertNotRegex(text, r"--draft=false|--latest|gh release upload")
+
+    def test_pr_agent_is_opt_in_and_bounds_privileged_triggers(self):
+        workflow = self.wf("pr-agent.yml")
+        self.assertEqual(set(workflow["on"]), {"pull_request", "issue_comment"})
+        self.assertEqual(workflow["on"]["pull_request"]["types"],
+                         ["opened", "reopened", "ready_for_review", "synchronize"])
+        self.assertEqual(workflow["on"]["issue_comment"]["types"], ["created"])
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        job = workflow["jobs"]["review"]
+        self.assertEqual(job["permissions"], {"contents": "read", "issues": "write", "pull-requests": "write"})
+        condition = job["if"]
+        for guard in ("vars.PR_AGENT_ENABLED == 'true'", "github.event.sender.type != 'Bot'",
+                      "github.event.pull_request.head.repo.full_name == github.repository",
+                      "github.event.pull_request.draft == false", "github.event.issue.pull_request",
+                      """contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)"""):
+            self.assertIn(guard, condition)
+        for command in ("/review", "/describe", "/ask"):
+            self.assertIn(f"github.event.comment.body == '{command}'", condition)
+            self.assertIn(f"startsWith(github.event.comment.body, '{command} ')", condition)
+        review_steps = [step for step in job["steps"]
+                        if step.get("uses", "").startswith("docker://pragent/pr-agent@sha256:")]
+        self.assertEqual(len(review_steps), 1, "Exactly one PR-Agent review step expected")
+        step = review_steps[0]
+        # Additional pinned actions are allowed, but this privileged job must not run
+        # shell steps or actions from a checked-out PR working tree.
+        for candidate in job["steps"]:
+            self.assertNotIn("run", candidate)
+            self.assertFalse(candidate.get("uses", "").startswith(("actions/checkout@", "./")))
+        env = step["env"]
+        self.assertEqual(env["CONFIG.USE_REPO_SETTINGS_FILE"], "false")
+        self.assertEqual(env["CONFIG.USE_GLOBAL_SETTINGS_FILE"], "false")
+        self.assertEqual(env["CONFIG.FALLBACK_MODELS"], "[]")
+        self.assertEqual(env["CONFIG.MODEL"],
+                         "${{ vars.PR_AGENT_MODEL || 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free' }}")
+        self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_REVIEW"], "true")
+        self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_DESCRIBE"], "false")
+        self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_IMPROVE"], "false")
+        self.assertEqual(json.loads(env["GITHUB_ACTION_CONFIG.PR_ACTIONS"]),
+                         workflow["on"]["pull_request"]["types"])
+        # Native paths verified in PR-Agent v0.51.0's PROVIDER_SETTING_PATHS:
+        # https://github.com/The-PR-Agent/pr-agent/blob/v0.51.0/pr_agent/algo/ai_handlers/litellm_ai_handler.py
+        # OPENAI_KEY is the compatibility alias read by github_action_runner.py.
+        credentials = {
+            "OPENAI_KEY": "${{ secrets.OPENAI_KEY }}",
+            "ANTHROPIC.KEY": "${{ secrets.ANTHROPIC_KEY }}",
+            "GOOGLE_AI_STUDIO.GEMINI_API_KEY": "${{ secrets.GEMINI_KEY }}",
+            "OPENROUTER.KEY": "${{ secrets.OPENROUTER_KEY }}",
+        }
+        self.assertEqual({key: env[key] for key in credentials}, credentials)
 
     def test_codecov_policy(self):
         cfg = yaml.safe_load((REPO / "codecov.yml").read_text())
