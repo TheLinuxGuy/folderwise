@@ -571,7 +571,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertEqual(env["GITHUB_ACTION_CONFIG.AUTO_IMPROVE"], "false")
         self.assertEqual(json.loads(env["GITHUB_ACTION_CONFIG.PR_ACTIONS"]),
                          workflow["on"]["pull_request"]["types"])
-        for key in ("OPENAI_KEY", "ANTHROPIC_KEY", "GEMINI_KEY"):
+        for key in ("OPENAI_KEY", "ANTHROPIC_KEY", "GEMINI_KEY", "OPENROUTER_KEY"):
             self.assertIn("secrets." + key, " ".join(env.values()))
 
     def test_codecov_policy(self):

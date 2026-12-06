@@ -22,6 +22,7 @@ To activate it, add a provider key under Settings > Secrets and variables > Acti
 | OpenAI | `OPENAI_KEY` | `gpt-6.1-sol` |
 | Anthropic | `ANTHROPIC_KEY` | `anthropic/claude-sonnet-4-6` |
 | Google Gemini | `GEMINI_KEY` | `gemini/gemini-3.8-flash` (the workflow default) |
+| OpenRouter | `OPENROUTER_KEY` | `openrouter/nvidia/nemotron-3-ultra-550b-a55b:free` |
 
 Choose a model supported by your provider account and the pinned PR-Agent release. Add only the key for your chosen provider; automatic fallback models are disabled. Google currently offers a [free API tier](https://ai.google.dev/gemini-api/docs/pricing) for Gemini 3.8 Flash; keep the API project on the free tier to avoid paid usage. Quotas depend on the account and appear in AI Studio. Free-tier content may be used to improve Google products. Other models and paid tiers are billed to the provider account, separately from any chat subscription. Keys belong only in Actions secrets. The PR diff and relevant repository context are sent to the chosen model provider.
 
@@ -32,6 +33,28 @@ gh secret set GEMINI_KEY --repo TheLinuxGuy/folderwise
 gh variable set PR_AGENT_MODEL --body gemini/gemini-3.8-flash --repo TheLinuxGuy/folderwise
 gh variable set PR_AGENT_ENABLED --body true --repo TheLinuxGuy/folderwise
 ```
+
+### Free provider alternatives
+
+For an account that must not spend money, create an OpenRouter key with an explicit **$0 credit limit** (an empty limit means unlimited), leave paid credits and auto top-up disabled, and select an explicit `:free` model. Automatic fallback models remain disabled. Free model availability can change; if the selected model is unavailable, the review fails rather than switching to a paid model. OpenRouter currently permits 20 requests/minute and 50 free-model requests/day for accounts with less than $10 in lifetime credit purchases; retries and commands consume that quota. Check [OpenRouter's current limits](https://openrouter.ai/docs/api/reference/limits) and [free model catalogue](https://openrouter.ai/collections/free-models) before choosing a model. The PR diff and context pass through OpenRouter to the selected model provider, whose data policy also applies.
+
+```bash
+gh secret set OPENROUTER_KEY --repo TheLinuxGuy/folderwise
+gh variable set PR_AGENT_MODEL --body 'openrouter/nvidia/nemotron-3-ultra-550b-a55b:free' --repo TheLinuxGuy/folderwise
+```
+
+Other free options considered:
+
+| Provider | Model | Suitability and limits |
+| --- | --- | --- |
+| OpenRouter | `nvidia/nemotron-3-ultra-550b-a55b:free` | Candidate for reviews with a 1M-token context window; availability depends on upstream capacity. |
+| OpenRouter | `google/gemma-4-31b-it:free` | Alternative with a 262,144-token context window; uses the same OpenRouter daily free quota. |
+| Google AI Studio | `gemini/gemini-3.5-flash-lite` | Reuses `GEMINI_KEY` and has a free API tier; shares Google's infrastructure and is optimized for simpler tasks. |
+| Groq | `groq/openai/gpt-oss-120b` | Free plan currently has 30 requests/minute, 1,000/day, 8,000 tokens/minute and 200,000/day. This setup's test prompt already exceeded 8,000 tokens, so it is not the preferred replacement. A Groq credential mapping would need adding before use. |
+
+These are available options, not measured quality rankings. Sources: [OpenRouter Nemotron](https://openrouter.ai/nvidia/nemotron-3-ultra-550b-a55b:free), [OpenRouter Gemma](https://openrouter.ai/google/gemma-4-31b-it:free), [Gemini pricing](https://ai.google.dev/gemini-api/docs/pricing), and [Groq free-plan limits](https://console.groq.com/docs/rate-limits).
+
+### Review behavior
 
 Non-draft PRs from branches in this repository receive an automatic `/review` when opened, reopened, marked ready, or updated. Descriptions are preserved; `/describe` runs only when requested. Bots and automatic fork reviews are skipped. Once the workflow is on the default branch, an owner, member or collaborator can comment `/review`, `/describe`, or `/ask <question>` on a PR, including a fork PR. Other comments and commands are ignored.
 

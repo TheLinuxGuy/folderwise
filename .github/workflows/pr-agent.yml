@@ -45,6 +45,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPENAI_KEY: ${{ secrets.OPENAI_KEY }}
           ANTHROPIC.KEY: ${{ secrets.ANTHROPIC_KEY }}
+          OPENROUTER.KEY: ${{ secrets.OPENROUTER_KEY }}
           GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_KEY }}
           CONFIG.MODEL: ${{ vars.PR_AGENT_MODEL || 'gemini/gemini-3.8-flash' }}
           CONFIG.FALLBACK_MODELS: '[]'
