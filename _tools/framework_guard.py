@@ -27,6 +27,7 @@ CI_FILES = {
     '.github/scripts/test_ci_scripts.py',
     '.github/scripts/test_public_docs.py',
     '.github/workflows/ci.yml',
+    '.github/workflows/pr-agent.yml',
     '.github/workflows/release.yml',
 }
 LOCAL_DIRS = {'.git', '.cache', '__pycache__', '.obsidian', 'node_modules', '.ruff_cache', '.ci-coverage', 'htmlcov'}

@@ -981,6 +981,9 @@ def s_ci_allowlist():
           str([f for f in allowed if f not in tracked.split()]))
     rc, out = sh(guard_cmd, cwd=sandbox)
     check("framework guard accepts the exact CI/config files", rc == 0, out)
+    check("PR-Agent workflow is staged and accepted through the exact CI allowlist",
+          ".github/workflows/pr-agent.yml" in tracked.split() and
+          guard.validate_entry("100644", ".github/workflows/pr-agent.yml") is None)
 
     rogue = [".github/workflows/rogue.yml", ".github/scripts/rogue.py", ".github/secrets.env", ".github/ISSUE_TEMPLATE/bug.md",
              ".github/workflows/__pycache__/ci.cpython-312.pyc", ".codecov-token", ".coverage", "coverage.xml", ".ci-coverage/coverage.xml",
